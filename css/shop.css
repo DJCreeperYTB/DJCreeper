@@ -1,4 +1,3 @@
-/* Shop DJCreeper : mêmes variables, cartes et transitions que le site principal. */
 .shop-page { padding-top: 34px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .shop-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr); gap: 18px; align-items: stretch; }

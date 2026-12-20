@@ -1,7 +1,7 @@
 import SHOP_CONFIG from '../../config/shop-config.js'
 import { canonicalRelay } from './mondial-relay-adapter.js'
 import WORKER_CONFIG from './worker-config.js'
-import { queueTransactionalEmail } from './email-adapter.js'
+import { brandedEmailHtml, emailConfiguration, queueTransactionalEmail, sendTransactionalEmail } from './email-adapter.js'
 
 const memoryTickets = new Map()
 const memoryCounters = { ticket: 0, order: 0 }
@@ -78,10 +78,20 @@ function emailText(value, maxLength = 2000) {
 function queueTicketCreatedEmail(ctx, env, record, accessToken) {
   const customerName = [record.customer?.firstName, record.customer?.lastName].filter(Boolean).join(' ') || 'Bonjour'
   const orderLine = record.orderNumber ? `Commande : ${record.orderNumber}\n` : ''
+  const rows = [{ label: 'Numéro de ticket', value: record.ticketNumber }]
+  if (record.orderNumber) rows.push({ label: 'Commande', value: record.orderNumber })
   queueTransactionalEmail(ctx, env, {
     to: record.customer.email,
     subject: `[DJCreeper] Ticket ${record.ticketNumber} enregistré`,
     text: `${customerName},\n\nTa demande a bien été enregistrée.\n\nTicket : ${record.ticketNumber}\n${orderLine}Conserve cette clé privée pour retrouver la conversation :\n${accessToken}\n\nLe paiement, s’il y en a un, reste à vérifier manuellement.\n\nDJCreeper`,
+    html: brandedEmailHtml({
+      preheader: `Ta demande ${record.ticketNumber} a bien été enregistrée.`,
+      title: 'Demande bien enregistrée',
+      greeting: `Bonjour ${customerName},`,
+      paragraphs: ['Ta demande a bien été reçue par DJCreeper. Nous allons la consulter et te répondre dès que possible.'],
+      rows,
+      callout: `Clé privée à conserver : ${accessToken}`
+    }),
     idempotencyKey: `ticket-created-${record.ticketNumber}`
   })
 }
@@ -91,6 +101,12 @@ function queueVendorReplyEmail(ctx, env, record, message) {
     to: record.customer?.email,
     subject: `[DJCreeper] Nouvelle réponse sur le ticket ${record.ticketNumber}`,
     text: `Bonjour,\n\nUn vendeur a répondu à ton ticket ${record.ticketNumber}.\n\nRéponse :\n${emailText(message)}\n\nUtilise le numéro du ticket et ta clé privée reçue à la création pour retrouver la conversation.\n\nDJCreeper`,
+    html: brandedEmailHtml({
+      preheader: `Une nouvelle réponse est disponible sur ton ticket ${record.ticketNumber}.`,
+      title: 'Nouvelle réponse du vendeur',
+      paragraphs: [`Un vendeur a répondu à ton ticket ${record.ticketNumber}.`, emailText(message), 'Tu peux retrouver la conversation depuis la boutique avec ton numéro de ticket et ta clé privée.'],
+      rows: [{ label: 'Ticket', value: record.ticketNumber }]
+    }),
     idempotencyKey: `ticket-reply-${record.ticketNumber}-${Date.now()}`
   })
 }
@@ -100,7 +116,48 @@ function queueOrderStatusEmail(ctx, env, record, orderStatus) {
     to: record.customer?.email,
     subject: `[DJCreeper] ${record.orderNumber} · ${orderStatus}`,
     text: `Bonjour,\n\nL’état de ta commande ${record.orderNumber} est maintenant :\n${orderStatus}\n\nTicket associé : ${record.ticketNumber}\n\nDJCreeper`,
+    html: brandedEmailHtml({
+      preheader: `Le statut de ta commande ${record.orderNumber} a changé.`,
+      title: 'Statut de commande mis à jour',
+      paragraphs: [`Le statut de ta commande ${record.orderNumber} est maintenant :`, orderStatus, `Ticket associé : ${record.ticketNumber}`],
+      rows: [{ label: 'Commande', value: record.orderNumber }, { label: 'Nouveau statut', value: orderStatus }]
+    }),
     idempotencyKey: `order-status-${record.orderNumber}-${orderStatus}`
+  })
+}
+
+function queueOrderCreatedEmail(ctx, env, record) {
+  const configuration = emailConfiguration(env)
+  const recipient = validEmail(configuration.adminTo)
+  if (!recipient) {
+    console.warn('Order notification skipped: EMAIL_ADMIN_TO is not configured')
+    return
+  }
+  const products = (record.products || []).map(product => `${product.name || product.id} × ${product.quantity}`).join('\n') || 'Aucun produit'
+  const proofText = record.paymentProof?.storageKey ? 'La capture de paiement est jointe à cet e-mail.' : 'Aucune capture de paiement n’a été jointe.'
+  queueTransactionalEmail(ctx, env, {
+    to: recipient,
+    subject: `[DJCreeper] Nouvelle commande ${record.orderNumber} · paiement à vérifier`,
+    text: `Bonjour,\n\nUne nouvelle commande vient d’être passée sur DJCreeper.\n\nCommande : ${record.orderNumber}\nTicket : ${record.ticketNumber}\nClient : ${record.customer?.firstName || ''} ${record.customer?.lastName || ''}\nE-mail client : ${record.customer?.email || 'non communiqué'}\nMontant total : ${record.totals?.total ?? 0} €\nMode de paiement : ${record.paymentMethod || 'non communiqué'}\n\nProduits :\n${products}\n\n${proofText}\n\nVérifie le paiement depuis le panel vendeur avant de modifier son statut.\n\nDJCreeper`,
+    html: brandedEmailHtml({
+      preheader: `Nouvelle commande ${record.orderNumber} à vérifier.`,
+      eyebrow: 'DJCREEPER SHOP · ACTION REQUISE',
+      title: 'Nouvelle commande reçue',
+      greeting: 'Bonjour,',
+      paragraphs: ['Une nouvelle commande vient d’être passée sur la boutique. Vérifie la preuve de paiement avant de confirmer la commande.'],
+      rows: [
+        { label: 'Commande', value: record.orderNumber },
+        { label: 'Ticket', value: record.ticketNumber },
+        { label: 'Client', value: `${record.customer?.firstName || ''} ${record.customer?.lastName || ''}`.trim() || 'Non communiqué' },
+        { label: 'E-mail client', value: record.customer?.email || 'Non communiqué' },
+        { label: 'Montant total', value: `${record.totals?.total ?? 0} €` },
+        { label: 'Paiement', value: record.paymentMethod || 'Non communiqué' }
+      ],
+      callout: proofText,
+      signature: 'La console vendeur DJCreeper'
+    }),
+    paymentProof: record.paymentProof,
+    idempotencyKey: `order-created-${record.orderNumber}`
   })
 }
 
@@ -622,9 +679,6 @@ async function createOrderRecord(payload, env, ctx, user) {
     try {
       await env.DB.batch(statements)
     } catch (error) {
-      // Une transaction D1 refusée (par exemple un solde de points devenu
-      // insuffisant entre deux onglets) ne doit pas laisser une preuve R2
-      // orpheline ni consommer le quota.
       if (paymentProof?.storageKey && env.PAYMENT_PROOFS) {
         try { await env.PAYMENT_PROOFS.delete(paymentProof.storageKey) } catch (cleanupError) {}
         try { await releaseProofQuota(env, paymentProof.size) } catch (cleanupError) {}
@@ -636,6 +690,7 @@ async function createOrderRecord(payload, env, ctx, user) {
     memoryTickets.set(record.ticketNumber, record)
   }
   queueTicketCreatedEmail(ctx, env, record, accessToken)
+  if (record.orderNumber) queueOrderCreatedEmail(ctx, env, record)
   return { ticket: publicTicket(record), ticketAccessToken: accessToken }
 }
 
@@ -859,7 +914,6 @@ async function appendAdminMessage(payload, env, identity, ctx) {
   const ticketNumber = cleanText(payload?.ticketNumber, 40)
   const message = cleanText(payload?.message, SHOP_CONFIG.limits.maxMessageLength)
   if (!ticketNumber || !message) throw new Error('Message vendeur invalide.')
-  // Ne pas exposer l’identité ou l’adresse du compte Access au client.
   const authorLabel = 'Vendeur'
   const createdAt = new Date().toISOString()
   if (!env.DB) {
@@ -882,6 +936,19 @@ async function appendAdminMessage(payload, env, identity, ctx) {
   record.updatedAt = createdAt
   queueVendorReplyEmail(ctx, env, record, message)
   return { ticket: publicTicket(record) }
+}
+
+async function sendAdminEmailTest(env, identity) {
+  const recipient = validEmail(identity?.email)
+  if (!recipient) throw new Error('Adresse e-mail administrateur introuvable.')
+  if (!emailConfiguration(env).configured) throw new Error('Configuration e-mail incomplète.')
+  const result = await sendTransactionalEmail(env, {
+    to: recipient,
+    subject: '[DJCreeper] Test de configuration e-mail',
+    text: `Bonjour,\n\nCet e-mail confirme que la configuration transactionnelle DJCreeper fonctionne.\n\nTu peux maintenant tester la création d’un ticket, une réponse vendeur et une mise à jour de commande.\n\nDJCreeper`,
+    idempotencyKey: `admin-email-test-${recipient}-${Date.now()}`
+  })
+  return { sent: result.sent, to: recipient, providerId: result.id || null }
 }
 
 async function updateAdminOrderStatus(payload, env, ctx) {
@@ -962,6 +1029,18 @@ async function handle(request, env, ctx) {
     if (!user) return fail('Connexion requise.', 401, request, env)
     return json(await accountOverview(user, env), 200, request, env)
   }
+  if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/api/admin/status') {
+    const email = emailConfiguration(env)
+    return json({
+      sellerStatus: WORKER_CONFIG.sellerStatus,
+      storeStatus: SHOP_CONFIG.storeStatus,
+      emailConfigured: email.configured,
+      emailProvider: email.provider,
+      emailFrom: email.configured ? email.from : '',
+      emailReplyToConfigured: Boolean(email.replyTo),
+      emailAdminConfigured: email.adminToConfigured
+    }, 200, request, env)
+  }
   if (request.method === 'GET' && url.pathname.startsWith('/api/tickets/')) return fail('Accès privé requis.', 404, request, env)
   if (request.method !== 'POST') return fail('Méthode non autorisée.', 405, request, env)
   if (url.pathname === '/api/auth/google/start') {
@@ -986,9 +1065,6 @@ async function handle(request, env, ctx) {
     const payload = await readJson(request)
     return json(await listAdminTickets(payload, env), 200, request, env)
   }
-  if (url.pathname === '/api/admin/status') {
-    return json({ sellerStatus: WORKER_CONFIG.sellerStatus, storeStatus: SHOP_CONFIG.storeStatus, emailConfigured: String(env.EMAIL_PROVIDER || '').toLowerCase() === 'resend' && Boolean(env.EMAIL_API_KEY && env.EMAIL_FROM) }, 200, request, env)
-  }
   if (url.pathname === '/api/admin/tickets/detail') {
     const payload = await readJson(request)
     return json(await getAdminTicket(payload, env), 200, request, env)
@@ -1004,6 +1080,10 @@ async function handle(request, env, ctx) {
   if (url.pathname === '/api/admin/orders/status') {
     const payload = await readJson(request)
     return json(await updateAdminOrderStatus(payload, env, ctx), 200, request, env)
+  }
+  if (url.pathname === '/api/admin/email/test') {
+    if (!await rateLimit(request, env, 'admin-email-test', 5, 60 * 60 * 1000)) return fail('Trop de tests e-mail. Réessaie plus tard.', 429, request, env)
+    return json(await sendAdminEmailTest(env, adminIdentity), 200, request, env)
   }
   if (url.pathname === '/api/admin/tickets/messages') {
     if (!await rateLimit(request, env, 'admin-messages', 60, 60 * 60 * 1000)) return fail('Trop de messages vendeur. Réessaie plus tard.', 429, request, env)
@@ -1047,9 +1127,10 @@ export default {
     try {
       return await handle(request, env, ctx)
     } catch (error) {
-      const known = ['JSON invalide.', 'Requête trop volumineuse.', 'Capture trop volumineuse.', 'Format de capture refusé.', 'Signature de fichier image invalide.', 'Capture de paiement invalide.', 'Point Relais invalide.', 'Informations client invalides.', 'Panier vide.', 'Produit ou quantité invalide.', 'Code promo invalide pour ce panier.', 'Le consentement est obligatoire.', 'Le paiement de test est réservé au produit Test.', 'Mode de paiement invalide.', 'Message invalide.', 'Message vendeur invalide.', 'Ticket introuvable.', 'Informations de ticket invalides.', 'Statut de ticket invalide.', 'Statut de paiement invalide.', 'Statut de commande invalide.', 'Commande introuvable.', 'Preuve de paiement introuvable.', 'Configuration e-mail incomplète.', 'Le stockage Cloudflare non configuré.', 'Le stockage des preuves de paiement n’est pas configuré.', 'Le quota R2 nécessite le stockage D1.', 'Quota R2 dépassé.', 'Impossible de stocker la preuve de paiement.']
+      const known = ['JSON invalide.', 'Requête trop volumineuse.', 'Capture trop volumineuse.', 'Format de capture refusé.', 'Signature de fichier image invalide.', 'Capture de paiement invalide.', 'Point Relais invalide.', 'Informations client invalides.', 'Panier vide.', 'Produit ou quantité invalide.', 'Code promo invalide pour ce panier.', 'Le consentement est obligatoire.', 'Le paiement de test est réservé au produit Test.', 'Mode de paiement invalide.', 'Message invalide.', 'Message vendeur invalide.', 'Ticket introuvable.', 'Informations de ticket invalides.', 'Statut de ticket invalide.', 'Statut de paiement invalide.', 'Statut de commande invalide.', 'Commande introuvable.', 'Preuve de paiement introuvable.', 'Configuration e-mail incomplète.', 'Adresse e-mail administrateur introuvable.', 'E-mail transactionnel invalide.', 'Adresse de réponse e-mail invalide.', 'Le stockage Cloudflare non configuré.', 'Le stockage des preuves de paiement n’est pas configuré.', 'Le quota R2 nécessite le stockage D1.', 'Quota R2 dépassé.', 'Impossible de stocker la preuve de paiement.']
       ;['Montant invalide.', 'Connexion Google non configurée.', 'Jeton Google invalide.', 'Jeton Google refusé.', 'Validation Google indisponible.', 'Adresse e-mail Google invalide.', 'Session de connexion Google expirée.', 'Connexion requise.', 'Compte introuvable.', 'Protection CSRF invalide.', 'Nombre de points invalide ou supérieur à la limite autorisée.'].forEach(message => { if (error?.message === message) known.push(message) })
-      const message = known.includes(error?.message) ? error.message : 'Impossible de traiter la demande pour le moment.'
+      const providerFailure = typeof error?.message === 'string' && /^Fournisseur e-mail indisponible \(\d{3}\)/.test(error.message)
+      const message = known.includes(error?.message) || providerFailure ? error.message : 'Impossible de traiter la demande pour le moment.'
       const status = message === 'Ticket introuvable.' ? 404 : message === 'Quota R2 dépassé.' ? 507 : message.includes('trop volumineuse') ? 413 : 400
       return fail(message, status, request, env)
     }

@@ -1,5 +1,3 @@
--- Migration additive pour la D1 de production existante.
--- Elle ne supprime ni commandes, ni tickets, ni messages (history_json), ni storage_usage.
 ALTER TABLE orders ADD COLUMN user_id TEXT;
 ALTER TABLE orders ADD COLUMN loyalty_points_used INTEGER NOT NULL DEFAULT 0 CHECK (loyalty_points_used >= 0);
 ALTER TABLE orders ADD COLUMN loyalty_eligible_cents INTEGER NOT NULL DEFAULT 0 CHECK (loyalty_eligible_cents >= 0);

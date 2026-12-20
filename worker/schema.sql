@@ -1,13 +1,8 @@
--- Base D1 pour les commandes et tickets DJCreeper.
--- Les preuves binaires sont stockées dans R2 ; D1 ne conserve que leurs métadonnées.
 CREATE TABLE IF NOT EXISTS counters (
   name TEXT PRIMARY KEY,
   value INTEGER NOT NULL DEFAULT 0
 );
 
--- Compteur atomique des octets réservés dans le bucket R2 de preuves.
--- 500 MiB = 524 288 000 octets. Une écriture Worker réserve d’abord sa taille
--- ici ; si le plafond est atteint, elle est refusée côté serveur.
 CREATE TABLE IF NOT EXISTS storage_usage (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   used_bytes INTEGER NOT NULL DEFAULT 0 CHECK (used_bytes >= 0),

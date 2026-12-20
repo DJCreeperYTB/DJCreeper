@@ -2,9 +2,15 @@
 
 Le site reste statique et conserve ses pages existantes. Le Shop ajoute une architecture de précommande de CD, un panier, un checkout et un support client. Les vrais Singles, EP et Albums ne sont pas encore publiés : le catalogue contient volontairement un seul produit de test.
 
+> `shop.html` et `portfolio.html` affichent pour l’instant une page « Zone en cours de réparation ». L’ancienne page du Shop (qui charge `js/shop.js` et `css/shop.css`) se récupère avec `git show 4f49b0c:shop.html` ; elle devra être restylée avec le nouveau `css/styles.css`.
+
+## Dernières sorties de l’accueil
+
+`scripts/update_feeds.py` écrit `data/feeds.json` (dernière vidéo, dernier live, dernière sortie musicale) et le workflow `.github/workflows/feeds.yml` le relance toutes les 3 h. La chaîne « DJCreeper - Topic » n’a pas de flux RSS : le script lit son onglet Sorties puis le flux de chaque album pour trouver la sortie la plus récente. Lancement manuel : `python scripts/update_feeds.py`.
+
 ## Architecture
 
-- `shop.html` : boutique, panier, checkout, Mondial Relay de démonstration et formulaire de support.
+- `shop.html` : boutique, panier, checkout, Mondial Relay de démonstration et formulaire de support (actuellement remplacé, voir plus haut).
 - `config/shop-config.js` : configuration centrale publique partagée par le frontend et le Worker. Elle contient les produits, prix, poids, disponibilité, promo de test, livraison, PayPal et fidélité. Elle ne doit contenir aucun secret ni statut opérationnel vendeur.
 - `js/shop.js` : logique isolée du Shop. Le panier utilise uniquement `localStorage` pour des références produit et des quantités. Les données client, tickets et captures restent en mémoire dans le mode local.
 - `css/shop.css` : composants visuels propres au Shop, construits avec les variables et cartes du site existant.
@@ -166,7 +172,7 @@ Le panel est volontairement séparé du dépôt public, dans `C:\Users\DJCre\Doc
 
 Le statut « Vendeur disponible / Vendeur occupé / Aucun vendeur disponible » est réservé au panel. Il n’est plus chargé par `shop.html`. Les informations d’état de commande sont également réservées au panel vendeur.
 
-L’adaptateur `worker/src/email-adapter.js` est prêt pour les e-mails transactionnels via Resend : création d’un ticket, réponse vendeur et chaque changement d’état d’une commande. Les e-mails sont envoyés en tâche différée ; un échec d’e-mail ne supprime pas une commande déjà enregistrée. Sans fournisseur configuré, aucune tentative d’envoi n’est effectuée.
+L’adaptateur `worker/src/email-adapter.js` gère les e-mails transactionnels via Resend : création d’un ticket, réponse vendeur et chaque changement d’état d’une commande. Les e-mails utilisent une version HTML mise en page et une version texte de secours. Lorsqu’une commande est créée, une notification est envoyée à `EMAIL_ADMIN_TO` avec la capture de paiement R2 en pièce jointe, uniquement pour cette adresse vendeur. Les e-mails sont envoyés en tâche différée ; un échec d’e-mail ne supprime pas une commande déjà enregistrée. Sans fournisseur configuré, aucune tentative d’envoi n’est effectuée.
 
 Resend demande une clé API, un expéditeur provenant d’un domaine vérifié et un appel HTTPS vers son API ; la clé reste exclusivement dans un secret Wrangler. [Documentation officielle Resend pour Cloudflare Workers](https://resend.com/docs/send-with-cloudflare-workers) et [API d’envoi](https://resend.com/docs/api-reference/emails/send-email).
 
@@ -181,7 +187,7 @@ Le backend n’est pas déployé dans ce dépôt. Pour le préparer :
 5. Les bindings de production sont déjà renseignés dans `worker/wrangler.toml`. Vérifier qu’ils correspondent bien aux ressources du compte avant la première exécution distante.
 6. Remplacer `PUBLIC_ORIGIN` par le domaine Cloudflare Pages et passer `ALLOW_LOCAL_DEMO` à `false`.
 7. Ajouter les secrets uniquement avec Wrangler, par exemple `wrangler secret put TURNSTILE_SECRET_KEY` si Turnstile est activé.
-8. Pour les e-mails, définir les variables non secrètes `EMAIL_PROVIDER=resend`, `EMAIL_FROM="DJCreeper <support@ton-domaine.fr>"` et éventuellement `EMAIL_REPLY_TO`, puis enregistrer la clé avec `npx wrangler secret put EMAIL_API_KEY`.
+8. Pour les e-mails, vérifier `EMAIL_ADMIN_TO="djcreeperstudio@gmail.com"`, définir `EMAIL_PROVIDER=resend`, `EMAIL_FROM="DJCreeper <notifications@ton-domaine.fr>"` avec une adresse d’un domaine vérifié chez Resend, puis garder `EMAIL_REPLY_TO="djcreeperstudio@gmail.com"`. Enregistrer la clé uniquement avec `npx wrangler secret put EMAIL_API_KEY`.
 9. Protéger `/admin.html` et `/api/admin/*` avec Cloudflare Access, puis renseigner `CF_ACCESS_TEAM_DOMAIN` et `CF_ACCESS_AUDIENCE` dans les variables du Worker. Ajouter éventuellement `npx wrangler secret put ADMIN_ALLOWED_EMAILS`.
 10. Déployer le Worker, puis renseigner son URL publique dans `admin-config.js` et, pour le Shop public, dans `SHOP_CONFIG.api.baseUrl`.
 
@@ -198,6 +204,10 @@ npx wrangler kv namespace list
 npx wrangler secret put EMAIL_API_KEY
 npx wrangler secret put ADMIN_ALLOWED_EMAILS
 ```
+
+Pour éviter le dossier spam, il faut utiliser un domaine personnalisé que tu contrôles dans `EMAIL_FROM` : `@gmail.com` ne doit pas être usurpé comme expéditeur par Resend. Dans Resend, ajoute ce domaine et publie les enregistrements SPF et DKIM fournis. Ajoute ensuite un TXT DMARC sur `_dmarc.ton-domaine.fr`, par exemple `v=DMARC1; p=none; rua=mailto:djcreeperstudio@gmail.com`, puis passe progressivement à `p=quarantine` ou `p=reject` après vérification des rapports. Ne crée pas un deuxième SPF si ton domaine en possède déjà un : fusionne les mécanismes SPF.
+
+Après la vérification DNS, redéployer le Worker. Ouvre ensuite le panel vendeur, attends le statut « e-mails activés », puis clique sur « ENVOYER UN E-MAIL DE TEST ». Le bouton vérifie la clé et l’expéditeur ; une commande réelle vérifie en plus la pièce jointe de paiement. Resend recommande les clés d’idempotence utilisées ici pour éviter les doublons lors des reprises.
 
 Si le bucket n’existe pas encore, le créer une seule fois avec `npx wrangler r2 bucket create djcreeper-payment-proofs --config=wrangler.toml`. Ne pas exécuter le déploiement public tant que le domaine Pages n’est pas connu. Après réception de ce domaine, déployer avec `npx wrangler deploy --config=wrangler.toml --var PUBLIC_ORIGIN:https://TON-DOMAINE-PAGES` puis renseigner l’URL du Worker dans la configuration publique du Shop.
 

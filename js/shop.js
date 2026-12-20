@@ -64,7 +64,6 @@ function readCart() {
 
 function saveCart() {
   try {
-    // Seuls des identifiants de catalogue et des quantités sont conservés.
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.cart))
   } catch (error) {}
 }
@@ -108,8 +107,6 @@ function calculateTotals() {
   const loyaltyDiscount = isTestMode() ? 0 : selectedPoints / Number(SHOP_CONFIG.loyalty.pointsPerEuroDiscount || 1000)
   const discount = promoDiscount + loyaltyDiscount
   const quotedShipping = state.relay ? Number(state.relay.price) || SHOP_CONFIG.shipping.defaultPrice : 0
-  // Une commande de test ne doit jamais demander un paiement réel. Le tarif du relais
-  // reste visible dans la fiche du point, mais est neutralisé dans son total de test.
   const shipping = isTestMode() ? 0 : quotedShipping
   const eligibleProduct = Math.max(0, productPayable - loyaltyDiscount)
   return { subtotal, promoDiscount, loyaltyDiscount, loyaltyPointsUsed: isTestMode() ? 0 : selectedPoints, maxPoints, eligibleProduct, quotedShipping, shipping, discount, total: Math.max(0, subtotal - discount + shipping), pointsEarned: state.account && !isTestMode() ? Math.round(eligibleProduct * 100) : 0 }

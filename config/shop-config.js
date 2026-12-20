@@ -1,9 +1,3 @@
-/**
- * Configuration publique et partageable du Shop DJCreeper.
- *
- * Ce fichier ne doit contenir aucun secret. Le Worker importe la même
- * configuration pour recalculer les montants côté serveur.
- */
 export const SHOP_CONFIG = Object.freeze({
   currency: 'EUR',
   storeStatus: Object.freeze({
@@ -24,8 +18,6 @@ export const SHOP_CONFIG = Object.freeze({
   }),
   googleAuth: Object.freeze({
     enabled: true,
-    // Le Client ID est public, mais ne doit pas être inventé. À renseigner
-    // après création de l'application OAuth Google.
     clientId: '971849303504-rkb7p85jjodtgtkd27r435amfrq92r85.apps.googleusercontent.com'
   }),
   paypal: Object.freeze({
@@ -45,7 +37,6 @@ export const SHOP_CONFIG = Object.freeze({
     mode: 'demo',
     defaultPrice: 4.90,
     currency: 'EUR',
-    // Les vrais tarifs et l’API Mondial Relay seront branchés ici plus tard.
     demoPoints: Object.freeze([
       Object.freeze({
         id: 'DEMO-75001-01',
