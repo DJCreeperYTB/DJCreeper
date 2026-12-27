@@ -2,7 +2,9 @@
 
 Le site reste statique et conserve ses pages existantes. Le Shop ajoute une architecture de précommande de CD, un panier, un checkout et un support client. Les vrais Singles, EP et Albums ne sont pas encore publiés : le catalogue contient volontairement un seul produit de test.
 
-> `shop.html` et `portfolio.html` affichent pour l’instant une page « Zone en cours de réparation ». L’ancienne page du Shop (qui charge `js/shop.js` et `css/shop.css`) se récupère avec `git show 4f49b0c:shop.html` ; elle devra être restylée avec le nouveau `css/styles.css`.
+> `studio/` contient le site de DJCreeper Studio (tarifs, portfolio, devis par mail). Réglages dans `studio/config.js`, créations dans `studio/portfolio.js`.
+>
+> La page `shop.html` est retirée pour l’instant ; le code de la boutique (`js/shop.js`, `css/shop.css`, `config/`, `worker/`) est conservé pour son retour.
 
 ## Dernières sorties de l’accueil
 
@@ -10,7 +12,7 @@ Le site reste statique et conserve ses pages existantes. Le Shop ajoute une arch
 
 ## Architecture
 
-- `shop.html` : boutique, panier, checkout, Mondial Relay de démonstration et formulaire de support (actuellement remplacé, voir plus haut).
+- `shop.html` : boutique, panier, checkout, Mondial Relay de démonstration et formulaire de support (actuellement retirée, voir plus haut).
 - `config/shop-config.js` : configuration centrale publique partagée par le frontend et le Worker. Elle contient les produits, prix, poids, disponibilité, promo de test, livraison, PayPal et fidélité. Elle ne doit contenir aucun secret ni statut opérationnel vendeur.
 - `js/shop.js` : logique isolée du Shop. Le panier utilise uniquement `localStorage` pour des références produit et des quantités. Les données client, tickets et captures restent en mémoire dans le mode local.
 - `css/shop.css` : composants visuels propres au Shop, construits avec les variables et cartes du site existant.
@@ -168,7 +170,7 @@ Le Worker prévoit :
 
 ## Panel vendeur privé et e-mails
 
-Le panel est volontairement séparé du dépôt public, dans `C:\Users\DJCre\Documents\code\DJCreeper Admin Panel`. Il contient `admin.html`, `admin.js`, `admin.css` et `admin-config.js`. Il permet de filtrer les tickets, consulter leur fiche, répondre au client, vérifier une preuve R2 et modifier l’état du ticket ou de la commande.
+Le panel est volontairement séparé du dépôt public. Il contient `admin.html`, `admin.js`, `admin.css` et `admin-config.js`. Il permet de filtrer les tickets, consulter leur fiche, répondre au client, vérifier une preuve R2 et modifier l’état du ticket ou de la commande.
 
 Le statut « Vendeur disponible / Vendeur occupé / Aucun vendeur disponible » est réservé au panel. Il n’est plus chargé par `shop.html`. Les informations d’état de commande sont également réservées au panel vendeur.
 
@@ -215,10 +217,3 @@ Pour lancer explicitement le Worker en mode mémoire local, utiliser `npx wrangl
 
 Les identifiants D1, R2, KV et les secrets ne sont pas fournis dans Git. Tant que le Worker n’est pas configuré, le mode local permet de tester l’interface, mais il ne doit pas servir à traiter de vraies commandes.
 
-## Fichiers modifiés et ajoutés
-
-Modifiés : `events.html`, `index.html`, `shop.html`, `js/shop.js`, `css/shop.css`, `config/shop-config.js`, `worker/src/index.js`, `worker/schema.sql`, `worker/wrangler.toml`, `README.md`.
-
-Ajoutés dans le dépôt du site : `worker/src/mondial-relay-adapter.js`, `worker/src/worker-config.js`, `worker/src/email-adapter.js`, `worker/migrations/0002_order_status.sql`, `worker/migrations/0003_accounts_loyalty.sql`, `worker/package.json`.
-
-Ajoutés hors dépôt GitHub, dans `C:\Users\DJCre\Documents\code\DJCreeper Admin Panel` : `admin.html`, `admin.js`, `admin.css`, `admin-config.js`, `README.md`.

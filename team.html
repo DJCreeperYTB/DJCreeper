@@ -7,6 +7,7 @@
 <title>DJCreeper — Team Creeper</title>
 <link rel="icon" href="assets/logo.png">
 <link rel="stylesheet" href="css/styles.css">
+<script src="js/portail.js"></script>
 <script>document.documentElement.classList.add('js');try{document.documentElement.dataset.theme=localStorage.getItem('djc-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}</script>
 </head>
 <body>
@@ -16,12 +17,10 @@
       <nav class="navlinks" id="menu" aria-label="Navigation principale">
         <a href="index.html">Accueil</a>
         <a href="wiki.html">Wiki</a>
-        <a href="portfolio.html">Portfolio</a>
         <a href="reglement.html">Règlement</a>
         <a href="team.html">Team Creeper</a>
-        <a href="events.html">Événements</a>
-        <a href="shop.html">Shop</a>
         <a href="dons.html">Don</a>
+        <a href="studio/index.html" data-portail>Studio</a>
       </nav>
       <div class="tools">
         <button class="icon-btn theme-btn" type="button" aria-label="Changer de thème (clair ou sombre)">
@@ -57,7 +56,7 @@
     </div>
   </main>
 
-  <footer class="footer"><div class="container">© <span id="year">2026</span> DJCreeper</div></footer>
+  <footer class="footer"><div class="container">© <span id="year">2026</span> DJCreeper · <a href="studio/mentions-legales.html">Mentions légales</a></div></footer>
   <script src="js/script.js"></script>
 </body>
 </html>
